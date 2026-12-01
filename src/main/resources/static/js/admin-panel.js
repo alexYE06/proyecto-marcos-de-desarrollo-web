@@ -4,8 +4,13 @@ import { escaparHtml, moneda, badgeEstadoVenta, badgeEstadoViaje } from './core/
 
 let ventasGlobalCache = [];
 let viajesAdminCache = [];
+let terminalesAdminCache = [];
+let rutasAdminCache = [];
 let busesAdminCache = [];
+let empleadosAdminCache = [];
 let usuariosAdminCache = [];
+let cuponesAdminCache = [];
+let reclamosAdminCache = [];
 let auditoriaCache = [];
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -40,9 +45,8 @@ function activarVista(nombreVista) {
     document.querySelectorAll('main [data-seccion]').forEach(sec => {
         sec.classList.toggle('d-none', sec.dataset.seccion !== nombreVista);
     });
-    if (nombreVista === 'auditoria') {
-        cargarAuditoria();
-    }
+    if (nombreVista === 'auditoria') cargarAuditoria();
+    if (nombreVista === 'reclamos') cargarReclamosAdmin();
 }
 
 async function recargarTodoAdmin() {
@@ -51,6 +55,7 @@ async function recargarTodoAdmin() {
         cargarVentasAdmin(),
         cargarCatalogosOperativos(),
         cargarUsuariosYCupones(),
+        cargarReclamosAdmin(),
         cargarAuditoria()
     ]);
 }
@@ -100,48 +105,26 @@ function renderizarMapaKpi(containerId, objeto, vacioTexto) {
 }
 
 function exportarVentasCSV() {
-    if (!ventasGlobalCache.length) {
-        alert('No hay ventas para exportar.');
-        return;
-    }
+    if (!ventasGlobalCache.length) return alert('No hay ventas para exportar.');
     const cabeceras = ['ID', 'Reserva', 'Serie', 'Canal', 'AtendidoPor', 'Origen', 'Destino', 'Salida', 'Estado', 'MetodoPago', 'TotalPEN', 'MotivoAnulacion'];
     const filas = ventasGlobalCache.map(v => [
-        v.idVenta,
-        v.codigoReserva,
-        v.serieNumero,
-        v.canalVenta,
+        v.idVenta, v.codigoReserva, v.serieNumero, v.canalVenta,
         `"${(v.vendedorNombre || '').replace(/"/g, '""')}"`,
-        v.origenCiudad,
-        v.destinoCiudad,
-        `"${v.fechaHoraSalida}"`,
-        v.estadoPago,
-        v.metodoPago,
-        v.montoTotal,
+        v.origenCiudad, v.destinoCiudad, `"${v.fechaHoraSalida}"`,
+        v.estadoPago, v.metodoPago, v.montoTotal,
         `"${(v.motivoAnulacion || '').replace(/"/g, '""')}"`
     ].join(','));
-
     descargarCsv(`reporte_ventas_urbanride_${new Date().toISOString().slice(0, 10)}.csv`, [cabeceras.join(','), ...filas]);
 }
 
 function exportarAuditoriaCSV() {
-    if (!auditoriaCache.length) {
-        alert('No hay registros de auditoría para exportar.');
-        return;
-    }
+    if (!auditoriaCache.length) return alert('No hay registros de auditoría para exportar.');
     const cabeceras = ['ID', 'FechaHora', 'Actor', 'Rol', 'Modulo', 'Accion', 'Entidad', 'IdEntidad', 'Descripcion', 'Motivo'];
     const filas = auditoriaCache.map(a => [
-        a.idAuditoria,
-        `"${a.fechaHora}"`,
-        `"${(a.actorNombre || '').replace(/"/g, '""')}"`,
-        a.actorRol,
-        a.modulo,
-        a.accion,
-        a.entidad,
-        `"${a.idEntidad || ''}"`,
-        `"${(a.descripcion || '').replace(/"/g, '""')}"`,
-        `"${(a.motivo || '').replace(/"/g, '""')}"`
+        a.idAuditoria, `"${a.fechaHora}"`, `"${(a.actorNombre || '').replace(/"/g, '""')}"`,
+        a.actorRol, a.modulo, a.accion, a.entidad, `"${a.idEntidad || ''}"`,
+        `"${(a.descripcion || '').replace(/"/g, '""')}"`, `"${(a.motivo || '').replace(/"/g, '""')}"`
     ].join(','));
-
     descargarCsv(`bitacora_auditoria_urbanride_${new Date().toISOString().slice(0, 10)}.csv`, [cabeceras.join(','), ...filas]);
 }
 
@@ -259,7 +242,7 @@ async function cargarVentasAdmin() {
     }
 }
 
-// ==================== 3, 4 y 5. OPERACIONES, FLOTA Y TRIPULACIÓN (CON BAJA AUDITADA) ====================
+// ==================== 3, 4 y 5. OPERACIONES, FLOTA Y TRIPULACIÓN (CRUD COMPLETO + AUDITORÍA) ====================
 
 async function cargarCatalogosOperativos() {
     const [terminales, rutas, buses, empleados, viajes] = await Promise.all([
@@ -270,22 +253,41 @@ async function cargarCatalogosOperativos() {
         apiGet('/admin/viajes')
     ]);
 
+    terminalesAdminCache = terminales;
+    rutasAdminCache = rutas;
     busesAdminCache = buses;
+    empleadosAdminCache = empleados;
     viajesAdminCache = viajes;
 
-    // Terminales con baja lógica auditada
+    // 1. Terminales (Editar + Baja auditada)
     document.getElementById('tablaAdminTerminales').innerHTML = terminales.map(t => `
         <tr>
             <td class="fw-bold">${escaparHtml(t.ciudad)}</td>
             <td>${escaparHtml(t.nombre)}<div class="text-muted" style="font-size:0.72rem;">${escaparHtml(t.direccion || '')}</div></td>
             <td><span class="badge ${t.activo ? 'bg-success' : 'bg-secondary'}">${t.activo ? 'Activo' : 'Inactivo'}</span></td>
             <td class="text-center">
+                <button type="button" class="btn btn-outline-primary btn-sm me-1" title="Editar terminal" data-editar-term="${t.idTerminal}">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
                 <button type="button" class="btn btn-sm ${t.activo ? 'btn-outline-danger' : 'btn-outline-success'}"
                         data-toggle-terminal="${t.idTerminal}" data-activo="${t.activo}">
-                    ${t.activo ? 'Desactivar' : 'Reactivar'}
+                    ${t.activo ? 'Baja' : 'Activar'}
                 </button>
             </td>
         </tr>`).join('');
+
+    document.querySelectorAll('[data-editar-term]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const t = terminalesAdminCache.find(x => String(x.idTerminal) === btn.dataset.editarTerm);
+            if (!t) return;
+            document.getElementById('termIdEditar').value = t.idTerminal;
+            document.getElementById('termCiudad').value = t.ciudad || '';
+            document.getElementById('termNombre').value = t.nombre || '';
+            document.getElementById('termDireccion').value = t.direccion || '';
+            document.getElementById('tituloFormTerminal').textContent = `Editando Terminal #${t.idTerminal}`;
+            document.getElementById('btnCancelarEdicionTerminal').classList.remove('d-none');
+        });
+    });
 
     document.querySelectorAll('[data-toggle-terminal]').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -302,20 +304,37 @@ async function cargarCatalogosOperativos() {
     document.getElementById('rutaOrigen').innerHTML = optsTerm;
     document.getElementById('rutaDestino').innerHTML = optsTerm;
 
-    // Rutas con baja lógica auditada
+    // 2. Rutas (Editar + Baja auditada)
     document.getElementById('tablaAdminRutas').innerHTML = rutas.map(r => `
-        <tr>
+        <tr class="${r.activo ? '' : 'table-secondary text-muted'}">
             <td>#${r.idRuta}</td>
             <td class="fw-semibold">${escaparHtml(r.origen?.ciudad)} → ${escaparHtml(r.destino?.ciudad)}</td>
             <td class="text-end fw-bold">${moneda(r.precioBase)}</td>
             <td class="text-center">${r.horasEstimadas}h</td>
             <td class="text-center">
+                <button type="button" class="btn btn-outline-primary btn-sm me-1" title="Editar ruta" data-editar-ruta="${r.idRuta}">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
                 <button type="button" class="btn btn-sm ${r.activo ? 'btn-outline-danger' : 'btn-outline-success'}"
                         data-toggle-ruta="${r.idRuta}" data-activo="${r.activo}">
-                    ${r.activo ? 'Desactivar' : 'Reactivar'}
+                    ${r.activo ? 'Baja' : 'Activar'}
                 </button>
             </td>
         </tr>`).join('');
+
+    document.querySelectorAll('[data-editar-ruta]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const r = rutasAdminCache.find(x => String(x.idRuta) === btn.dataset.editarRuta);
+            if (!r) return;
+            document.getElementById('rutaIdEditar').value = r.idRuta;
+            if (r.origen) document.getElementById('rutaOrigen').value = r.origen.idTerminal;
+            if (r.destino) document.getElementById('rutaDestino').value = r.destino.idTerminal;
+            document.getElementById('rutaPrecio').value = r.precioBase;
+            document.getElementById('rutaHoras').value = r.horasEstimadas;
+            document.getElementById('tituloFormRuta').textContent = `Editando Ruta #${r.idRuta}`;
+            document.getElementById('btnCancelarEdicionRuta').classList.remove('d-none');
+        });
+    });
 
     document.querySelectorAll('[data-toggle-ruta]').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -331,18 +350,35 @@ async function cargarCatalogosOperativos() {
         `<option value="${r.idRuta}" data-precio="${r.precioBase}">${escaparHtml(r.origen?.ciudad)} → ${escaparHtml(r.destino?.ciudad)} (Base ${moneda(r.precioBase)})</option>`
     ).join('');
 
-    // Buses con cambio de estado auditado
+    // 3. Buses (Editar + Estado auditado)
     document.getElementById('tablaAdminBuses').innerHTML = buses.map(b => `
         <tr>
             <td class="fw-bold font-monospace">${escaparHtml(b.placa)}</td>
-            <td>${escaparHtml(b.marca)} ${escaparHtml(b.modelo)} <small class="text-muted">(${b.capacidadAsientos} as.)</small></td>
+            <td>${escaparHtml(b.marca)} ${escaparHtml(b.modelo)} <small class="text-muted">(${b.numeroInterno || 'S/C'})</small></td>
             <td><span class="badge ${b.estado === 'Activo' ? 'bg-success' : 'bg-warning text-dark'}">${escaparHtml(b.estado)}</span></td>
             <td class="text-center">
+                <button type="button" class="btn btn-outline-primary btn-sm me-1" title="Editar unidad" data-editar-bus="${b.idBus}">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
                 <button type="button" class="btn btn-outline-dark btn-sm" data-toggle-bus="${b.idBus}">
-                    ${b.estado === 'Activo' ? 'A Mantenimiento' : 'Activar'}
+                    ${b.estado === 'Activo' ? 'Mantenimiento' : 'Activar'}
                 </button>
             </td>
         </tr>`).join('');
+
+    document.querySelectorAll('[data-editar-bus]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const b = busesAdminCache.find(x => String(x.idBus) === btn.dataset.editarBus);
+            if (!b) return;
+            document.getElementById('busIdEditar').value = b.idBus;
+            document.getElementById('busPlaca').value = b.placa || '';
+            document.getElementById('busInterno').value = b.numeroInterno || '';
+            document.getElementById('busMarca').value = b.marca || '';
+            document.getElementById('busModelo').value = b.modelo || '';
+            document.getElementById('tituloFormBus').textContent = `Editando Bus ${b.placa}`;
+            document.getElementById('btnCancelarEdicionBus').classList.remove('d-none');
+        });
+    });
 
     document.querySelectorAll('[data-toggle-bus]').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -363,7 +399,7 @@ async function cargarCatalogosOperativos() {
         .map(b => `<option value="${b.idBus}">${escaparHtml(b.placa)} · ${escaparHtml(b.modelo)}</option>`)
         .join('');
 
-    // Empleados con baja lógica auditada
+    // 4. Empleados (Editar + Baja auditada)
     document.getElementById('tablaAdminEmpleados').innerHTML = empleados.map(e => `
         <tr class="${e.activo ? '' : 'table-secondary text-muted'}">
             <td class="font-monospace">${escaparHtml(e.dniEmpleado)}</td>
@@ -371,12 +407,31 @@ async function cargarCatalogosOperativos() {
             <td><span class="badge bg-light text-dark border">${escaparHtml(e.cargo)}</span> <small>${escaparHtml(e.licencia || '')}</small></td>
             <td class="text-end fw-bold">${moneda(e.sueldo)}</td>
             <td class="text-center">
+                <button type="button" class="btn btn-outline-primary btn-sm me-1" title="Editar empleado" data-editar-emp="${e.idEmpleado}">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
                 <button type="button" class="btn btn-sm ${e.activo ? 'btn-outline-danger' : 'btn-outline-success'}"
                         data-toggle-emp="${e.idEmpleado}" data-activo="${e.activo}">
                     ${e.activo ? 'Baja' : 'Activar'}
                 </button>
             </td>
         </tr>`).join('');
+
+    document.querySelectorAll('[data-editar-emp]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const e = empleadosAdminCache.find(x => String(x.idEmpleado) === btn.dataset.editarEmp);
+            if (!e) return;
+            document.getElementById('empIdEditar').value = e.idEmpleado;
+            document.getElementById('empDni').value = e.dniEmpleado || '';
+            document.getElementById('empNombre').value = e.nombre || '';
+            document.getElementById('empApellido').value = e.apellido || '';
+            document.getElementById('empCargo').value = e.cargo || 'Conductor';
+            document.getElementById('empLicencia').value = e.licencia || '';
+            document.getElementById('empSueldo').value = e.sueldo || 0;
+            document.getElementById('tituloFormEmpleado').textContent = `Editando Personal #${e.idEmpleado}`;
+            document.getElementById('btnCancelarEdicionEmpleado').classList.remove('d-none');
+        });
+    });
 
     document.querySelectorAll('[data-toggle-emp]').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -399,7 +454,7 @@ async function cargarCatalogosOperativos() {
     document.getElementById('viajeConductor').innerHTML = conductoresOpts;
     document.getElementById('viajeCopiloto').innerHTML = copilotosOpts;
 
-    // Viajes con botón Cancelar Auditado
+    // 5. Viajes
     document.getElementById('tablaAdminViajes').innerHTML = viajes.map(v => `
         <tr>
             <td>#${v.idViaje}</td>
@@ -449,7 +504,7 @@ function cargarViajeEnFormulario(idViaje) {
     document.getElementById('viajeServicio').value = v.servicio || 'Doble Piso VIP';
 }
 
-// ==================== 6. USUARIOS, ROLES Y CUPONES ====================
+// ==================== 6. USUARIOS, ROLES Y CUPONES (CRUD COMPLETO) ====================
 
 async function cargarUsuariosYCupones() {
     const rolFiltro = document.getElementById('filtroRolUsuarios')?.value || '';
@@ -458,12 +513,13 @@ async function cargarUsuariosYCupones() {
         apiGet('/admin/cupones')
     ]);
     usuariosAdminCache = usuarios;
+    cuponesAdminCache = cupones;
 
     document.getElementById('tablaAdminUsuarios').innerHTML = usuarios.map(u => `
         <tr>
             <td>
                 <div class="fw-bold">${escaparHtml(u.nombre)} ${escaparHtml(u.apellido)}</div>
-                <small class="text-muted">ID #${u.idUsuario}</small>
+                <small class="text-muted">ID #${u.idUsuario} · Tel: ${escaparHtml(u.telefono || '-')}</small>
             </td>
             <td>
                 <div>${escaparHtml(u.correo)}</div>
@@ -480,7 +536,10 @@ async function cargarUsuariosYCupones() {
                 <span class="badge ${u.activo ? 'bg-success' : 'bg-danger'}">${u.activo ? 'Activo' : 'Bloqueado'}</span>
             </td>
             <td class="text-center">
-                <button type="button" class="btn btn-sm ${u.activo ? 'btn-outline-danger' : 'btn-outline-success'}" data-toggle-usr="${u.idUsuario}">
+                <button type="button" class="btn btn-sm btn-outline-primary me-1" title="Editar nombre/teléfono" data-editar-usr="${u.idUsuario}">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
+                <button type="button" class="btn btn-sm ${u.activo ? 'btn-outline-danger' : 'btn-outline-success'} me-1" data-toggle-usr="${u.idUsuario}">
                     ${u.activo ? 'Desactivar' : 'Reactivar'}
                 </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" title="Resetear clave" data-reset-pass-usr="${u.idUsuario}">
@@ -488,6 +547,25 @@ async function cargarUsuariosYCupones() {
                 </button>
             </td>
         </tr>`).join('');
+
+    document.querySelectorAll('[data-editar-usr]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const u = usuariosAdminCache.find(x => String(x.idUsuario) === btn.dataset.editarUsr);
+            if (!u) return;
+            const nombre = prompt('Editar nombre(s):', u.nombre);
+            if (nombre === null) return;
+            const apellido = prompt('Editar apellido(s):', u.apellido);
+            if (apellido === null) return;
+            const telefono = prompt('Editar teléfono:', u.telefono || '');
+            if (telefono === null) return;
+            try {
+                await apiPut(`/admin/usuarios/${u.idUsuario}`, { nombre, apellido, telefono, motivo: 'Actualización administrativa de ficha' });
+                await recargarTodoAdmin();
+            } catch (err) {
+                alert(err.message);
+            }
+        });
+    });
 
     document.querySelectorAll('[data-cambiar-rol-usr]').forEach(sel => {
         sel.addEventListener('change', async () => {
@@ -542,11 +620,29 @@ async function cargarUsuariosYCupones() {
                 <strong class="font-monospace text-primary">${escaparHtml(c.codigo)}</strong> · ${moneda(c.montoDescuento)}
                 <div class="text-muted" style="font-size:0.75rem;">Usos: ${c.usosActuales}/${c.usosMaximos} · ${escaparHtml(c.descripcion || '')}</div>
             </div>
-            <button type="button" class="btn btn-sm ${c.activo ? 'btn-outline-danger' : 'btn-outline-success'}"
-                    data-toggle-cupon="${c.idCupon}" data-activo="${c.activo}">
-                ${c.activo ? 'Desactivar' : 'Activar'}
-            </button>
+            <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-outline-primary" title="Editar cupón" data-editar-cupon="${c.idCupon}">
+                    <i class="bi bi-pencil-square"></i>
+                </button>
+                <button type="button" class="btn btn-sm ${c.activo ? 'btn-outline-danger' : 'btn-outline-success'}"
+                        data-toggle-cupon="${c.idCupon}" data-activo="${c.activo}">
+                    ${c.activo ? 'Baja' : 'Activar'}
+                </button>
+            </div>
         </div>`).join('');
+
+    document.querySelectorAll('[data-editar-cupon]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const c = cuponesAdminCache.find(x => String(x.idCupon) === btn.dataset.editarCupon);
+            if (!c) return;
+            document.getElementById('cupIdEditar').value = c.idCupon;
+            document.getElementById('cupCodigo').value = c.codigo || '';
+            document.getElementById('cupMonto').value = c.montoDescuento || 10;
+            document.getElementById('cupDesc').value = c.descripcion || '';
+            document.getElementById('tituloFormCupon').textContent = `Editando ${c.codigo}`;
+            document.getElementById('btnCancelarEdicionCupon').classList.remove('d-none');
+        });
+    });
 
     document.querySelectorAll('[data-toggle-cupon]').forEach(btn => {
         btn.addEventListener('click', async () => {
@@ -559,7 +655,68 @@ async function cargarUsuariosYCupones() {
     });
 }
 
-// ==================== 7. BITÁCORA INMUTABLE DE AUDITORÍA ====================
+// ==================== 7. RECLAMOS Y CONSULTAS DE PASAJEROS (THYMELEAF) ====================
+
+async function cargarReclamosAdmin() {
+    const tbody = document.getElementById('tablaAdminReclamos');
+    if (!tbody) return;
+    try {
+        reclamosAdminCache = await apiGet('/admin/reclamos');
+        const pendientes = reclamosAdminCache.filter(r => r.estado === 'PENDIENTE').length;
+        const badge = document.getElementById('badgeReclamosSidebar');
+        if (badge) {
+            badge.textContent = pendientes;
+            badge.classList.toggle('d-none', pendientes === 0);
+        }
+
+        if (!reclamosAdminCache.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">No hay solicitudes ni reclamos registrados aún.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = reclamosAdminCache.map(r => `
+            <tr class="${r.estado === 'PENDIENTE' ? 'table-warning bg-opacity-25' : ''}">
+                <td>
+                    <div class="fw-bold font-monospace text-primary">${escaparHtml(r.numeroTicket)}</div>
+                    <small class="text-muted">${escaparHtml((r.fechaRegistro || '').replace('T', ' ').slice(0, 16))}</small>
+                </td>
+                <td>
+                    <div class="fw-semibold">${escaparHtml(r.nombreCompleto)}</div>
+                    <small class="text-muted">Doc: ${escaparHtml(r.documento)} · ${escaparHtml(r.correo)}</small>
+                </td>
+                <td>
+                    <span class="badge bg-dark mb-1">${escaparHtml(r.tipoIncidencia)}</span>
+                    ${r.codigoReserva ? `<span class="badge bg-info text-dark mb-1">${escaparHtml(r.codigoReserva)}</span>` : ''}
+                    <div class="small">${escaparHtml(r.detalle)}</div>
+                </td>
+                <td class="small">
+                    ${r.respuestaAdmin
+                        ? `<div class="text-success fw-semibold">${escaparHtml(r.respuestaAdmin)}</div><small class="text-muted">Por: ${escaparHtml(r.atendidoPor || '-')}</small>`
+                        : '<span class="text-muted fst-italic">Pendiente de respuesta</span>'}
+                </td>
+                <td class="text-center">
+                    <span class="badge ${r.estado === 'ATENDIDO' ? 'bg-success' : 'bg-warning text-dark'} mb-1 d-inline-block">${escaparHtml(r.estado)}</span><br>
+                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" data-responder-reclamo="${r.idReclamo}">
+                        ${r.estado === 'ATENDIDO' ? 'Actualizar respuesta' : 'Responder'}
+                    </button>
+                </td>
+            </tr>`).join('');
+
+        tbody.querySelectorAll('[data-responder-reclamo]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const r = reclamosAdminCache.find(x => String(x.idReclamo) === btn.dataset.responderReclamo);
+                const resp = prompt(`Respuesta oficial para ${r?.numeroTicket || ''}:`, r?.respuestaAdmin || '');
+                if (!resp || !resp.trim()) return;
+                await apiPatch(`/admin/reclamos/${btn.dataset.responderReclamo}/responder`, { respuesta: resp.trim() });
+                await recargarTodoAdmin();
+            });
+        });
+    } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-4">${escaparHtml(err.message)}</td></tr>`;
+    }
+}
+
+// ==================== 8. BITÁCORA INMUTABLE DE AUDITORÍA ====================
 
 async function cargarAuditoria() {
     const modulo = document.getElementById('filtroModuloAuditoria')?.value || '';
@@ -577,7 +734,7 @@ async function cargarAuditoria() {
             const badgeColor =
                 a.accion.includes('ANULAR') || a.accion.includes('CANCELAR') || a.accion.includes('BAJA') || a.accion.includes('DESACTIVAR')
                     ? 'bg-danger'
-                    : a.accion.includes('SOLICITAR') || a.accion.includes('ROL') || a.accion.includes('ESTADO') || a.accion.includes('RESET')
+                    : a.accion.includes('SOLICITAR') || a.accion.includes('ROL') || a.accion.includes('ESTADO') || a.accion.includes('RESET') || a.accion.includes('EDITAR')
                         ? 'bg-warning text-dark'
                         : 'bg-success';
 
@@ -604,7 +761,7 @@ async function cargarAuditoria() {
     }
 }
 
-// ==================== LISTENERS DE FORMULARIOS ====================
+// ==================== LISTENERS DE FORMULARIOS (CREAR + ACTUALIZAR PUT) ====================
 
 function configurarFormulariosAdmin() {
     document.getElementById('btnRefrescarDashboard')?.addEventListener('click', recargarTodoAdmin);
@@ -623,12 +780,49 @@ function configurarFormulariosAdmin() {
         }
     });
 
+    // Reset botones de edición
     document.getElementById('btnLimpiarViaje')?.addEventListener('click', () => {
         document.getElementById('formAdminViaje').reset();
         document.getElementById('viajeIdEditar').value = '';
         document.getElementById('tituloFormViaje').textContent = 'Programar Nueva Salida';
     });
 
+    document.getElementById('btnCancelarEdicionTerminal')?.addEventListener('click', () => {
+        document.getElementById('formAdminTerminal').reset();
+        document.getElementById('termIdEditar').value = '';
+        document.getElementById('tituloFormTerminal').textContent = 'Nuevo Terminal Terrestre';
+        document.getElementById('btnCancelarEdicionTerminal').classList.add('d-none');
+    });
+
+    document.getElementById('btnCancelarEdicionRuta')?.addEventListener('click', () => {
+        document.getElementById('formAdminRuta').reset();
+        document.getElementById('rutaIdEditar').value = '';
+        document.getElementById('tituloFormRuta').textContent = 'Configurar Ruta Comercial';
+        document.getElementById('btnCancelarEdicionRuta').classList.add('d-none');
+    });
+
+    document.getElementById('btnCancelarEdicionBus')?.addEventListener('click', () => {
+        document.getElementById('formAdminBus').reset();
+        document.getElementById('busIdEditar').value = '';
+        document.getElementById('tituloFormBus').innerHTML = '<i class="bi bi-bus-front text-primary"></i> Unidades de Transporte';
+        document.getElementById('btnCancelarEdicionBus').classList.add('d-none');
+    });
+
+    document.getElementById('btnCancelarEdicionEmpleado')?.addEventListener('click', () => {
+        document.getElementById('formAdminEmpleado').reset();
+        document.getElementById('empIdEditar').value = '';
+        document.getElementById('tituloFormEmpleado').innerHTML = '<i class="bi bi-person-vcard text-success"></i> Conductores y Copilotos';
+        document.getElementById('btnCancelarEdicionEmpleado').classList.add('d-none');
+    });
+
+    document.getElementById('btnCancelarEdicionCupon')?.addEventListener('click', () => {
+        document.getElementById('formAdminCupon').reset();
+        document.getElementById('cupIdEditar').value = '';
+        document.getElementById('tituloFormCupon').innerHTML = '<i class="bi bi-ticket-detailed text-warning"></i> Cupones';
+        document.getElementById('btnCancelarEdicionCupon').classList.add('d-none');
+    });
+
+    // Submit Viaje (POST o PUT)
     document.getElementById('formAdminViaje')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const idEditar = document.getElementById('viajeIdEditar').value;
@@ -643,89 +837,95 @@ function configurarFormulariosAdmin() {
             estado: document.getElementById('viajeEstado').value
         };
         try {
-            if (idEditar) {
-                await apiPut(`/admin/viajes/${idEditar}`, payload);
-            } else {
-                await apiPost('/admin/viajes', payload);
-            }
+            if (idEditar) await apiPut(`/admin/viajes/${idEditar}`, payload);
+            else await apiPost('/admin/viajes', payload);
             document.getElementById('btnLimpiarViaje').click();
             await recargarTodoAdmin();
-        } catch (err) {
-            alert(err.message);
-        }
+        } catch (err) { alert(err.message); }
     });
 
+    // Submit Terminal (POST o PUT)
     document.getElementById('formAdminTerminal')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const idEditar = document.getElementById('termIdEditar').value;
+        const payload = {
+            ciudad: document.getElementById('termCiudad').value.trim(),
+            nombre: document.getElementById('termNombre').value.trim(),
+            direccion: document.getElementById('termDireccion').value.trim(),
+            activo: true
+        };
         try {
-            await apiPost('/admin/terminales', {
-                ciudad: document.getElementById('termCiudad').value.trim(),
-                nombre: document.getElementById('termNombre').value.trim(),
-                direccion: document.getElementById('termDireccion').value.trim(),
-                activo: true
-            });
-            e.target.reset();
+            if (idEditar) await apiPut(`/admin/terminales/${idEditar}`, payload);
+            else await apiPost('/admin/terminales', payload);
+            document.getElementById('btnCancelarEdicionTerminal').click();
             await recargarTodoAdmin();
-        } catch (err) {
-            alert(err.message);
-        }
+        } catch (err) { alert(err.message); }
     });
 
+    // Submit Ruta (POST o PUT)
     document.getElementById('formAdminRuta')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const idEditar = document.getElementById('rutaIdEditar').value;
+        const payload = {
+            idTerminalOrigen: Number(document.getElementById('rutaOrigen').value),
+            idTerminalDestino: Number(document.getElementById('rutaDestino').value),
+            precioBase: Number(document.getElementById('rutaPrecio').value),
+            horasEstimadas: Number(document.getElementById('rutaHoras').value),
+            activo: true
+        };
         try {
-            await apiPost('/admin/rutas', {
-                idTerminalOrigen: Number(document.getElementById('rutaOrigen').value),
-                idTerminalDestino: Number(document.getElementById('rutaDestino').value),
-                precioBase: Number(document.getElementById('rutaPrecio').value),
-                horasEstimadas: Number(document.getElementById('rutaHoras').value),
-                activo: true
-            });
-            e.target.reset();
+            if (idEditar) await apiPut(`/admin/rutas/${idEditar}`, payload);
+            else await apiPost('/admin/rutas', payload);
+            document.getElementById('btnCancelarEdicionRuta').click();
             await recargarTodoAdmin();
-        } catch (err) {
-            alert(err.message);
-        }
+        } catch (err) { alert(err.message); }
     });
 
+    // Submit Bus (POST o PUT)
     document.getElementById('formAdminBus')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const idEditar = document.getElementById('busIdEditar').value;
+        const busPrevio = busesAdminCache.find(x => String(x.idBus) === idEditar);
+        const payload = {
+            placa: document.getElementById('busPlaca').value.trim(),
+            numeroInterno: document.getElementById('busInterno').value.trim(),
+            marca: document.getElementById('busMarca').value.trim(),
+            modelo: document.getElementById('busModelo').value.trim(),
+            pisos: 2,
+            capacidadAsientos: 64,
+            estado: busPrevio ? busPrevio.estado : 'Activo'
+        };
         try {
-            await apiPost('/admin/buses', {
-                placa: document.getElementById('busPlaca').value.trim(),
-                numeroInterno: document.getElementById('busInterno').value.trim(),
-                marca: document.getElementById('busMarca').value.trim(),
-                modelo: document.getElementById('busModelo').value.trim(),
-                pisos: 2,
-                capacidadAsientos: 64,
-                estado: 'Activo'
-            });
-            e.target.reset();
+            if (idEditar) await apiPut(`/admin/buses/${idEditar}`, payload);
+            else await apiPost('/admin/buses', payload);
+            document.getElementById('btnCancelarEdicionBus').click();
             await recargarTodoAdmin();
-        } catch (err) {
-            alert(err.message);
-        }
+        } catch (err) { alert(err.message); }
     });
 
+    // Submit Empleado (POST o PUT)
     document.getElementById('formAdminEmpleado')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const idEditar = document.getElementById('empIdEditar').value;
+        const empPrevio = empleadosAdminCache.find(x => String(x.idEmpleado) === idEditar);
+        const payload = {
+            dniEmpleado: document.getElementById('empDni').value.trim(),
+            nombre: document.getElementById('empNombre').value.trim(),
+            apellido: document.getElementById('empApellido').value.trim(),
+            cargo: document.getElementById('empCargo').value,
+            licencia: document.getElementById('empLicencia').value.trim(),
+            sueldo: Number(document.getElementById('empSueldo').value),
+            activo: empPrevio ? empPrevio.activo : true
+        };
         try {
-            await apiPost('/admin/empleados', {
-                dniEmpleado: document.getElementById('empDni').value.trim(),
-                nombre: document.getElementById('empNombre').value.trim(),
-                apellido: document.getElementById('empApellido').value.trim(),
-                cargo: document.getElementById('empCargo').value,
-                licencia: document.getElementById('empLicencia').value.trim(),
-                sueldo: Number(document.getElementById('empSueldo').value),
-                activo: true
-            });
-            e.target.reset();
+            if (idEditar) await apiPut(`/admin/empleados/${idEditar}`, payload);
+            else await apiPost('/admin/empleados', payload);
+            document.getElementById('btnCancelarEdicionEmpleado').click();
             await recargarTodoAdmin();
-        } catch (err) {
-            alert(err.message);
-        }
+        } catch (err) { alert(err.message); }
     });
 
+    // Submit Usuario (POST)
     document.getElementById('formAdminUsuario')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         try {
@@ -741,25 +941,25 @@ function configurarFormulariosAdmin() {
             });
             e.target.reset();
             await recargarTodoAdmin();
-        } catch (err) {
-            alert(err.message);
-        }
+        } catch (err) { alert(err.message); }
     });
 
+    // Submit Cupón (POST o PUT)
     document.getElementById('formAdminCupon')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const idEditar = document.getElementById('cupIdEditar').value;
+        const payload = {
+            codigo: document.getElementById('cupCodigo').value.trim(),
+            montoDescuento: Number(document.getElementById('cupMonto').value),
+            descripcion: document.getElementById('cupDesc').value.trim(),
+            usosMaximos: 100,
+            activo: true
+        };
         try {
-            await apiPost('/admin/cupones', {
-                codigo: document.getElementById('cupCodigo').value.trim(),
-                montoDescuento: Number(document.getElementById('cupMonto').value),
-                descripcion: document.getElementById('cupDesc').value.trim(),
-                usosMaximos: 100,
-                activo: true
-            });
-            e.target.reset();
+            if (idEditar) await apiPut(`/admin/cupones/${idEditar}`, payload);
+            else await apiPost('/admin/cupones', payload);
+            document.getElementById('btnCancelarEdicionCupon').click();
             await recargarTodoAdmin();
-        } catch (err) {
-            alert(err.message);
-        }
+        } catch (err) { alert(err.message); }
     });
 }

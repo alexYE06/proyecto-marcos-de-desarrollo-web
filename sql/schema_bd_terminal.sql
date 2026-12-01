@@ -173,3 +173,21 @@ CREATE TABLE IF NOT EXISTS auditoria_log (
 );
 CREATE INDEX IF NOT EXISTS idx_auditoria_fecha ON auditoria_log(fecha_hora DESC);
 CREATE INDEX IF NOT EXISTS idx_auditoria_modulo ON auditoria_log(modulo, accion);
+
+-- 11. LIBRO DE RECLAMACIONES Y ATENCIÓN AL PASAJERO (FORMULARIO SSR THYMELEAF)
+CREATE TABLE IF NOT EXISTS reclamo_pasajero (
+    id_reclamo SERIAL PRIMARY KEY,
+    numero_ticket VARCHAR(25) NOT NULL UNIQUE,
+    nombre_completo VARCHAR(120) NOT NULL,
+    documento VARCHAR(20) NOT NULL,
+    correo VARCHAR(120) NOT NULL,
+    telefono VARCHAR(20),
+    codigo_reserva VARCHAR(30),
+    tipo_incidencia VARCHAR(30) NOT NULL DEFAULT 'CONSULTA',
+    detalle VARCHAR(500) NOT NULL,
+    estado VARCHAR(25) NOT NULL DEFAULT 'PENDIENTE',
+    respuesta_admin VARCHAR(400),
+    atendido_por VARCHAR(120),
+    fecha_registro TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    fecha_atencion TIMESTAMP
+);

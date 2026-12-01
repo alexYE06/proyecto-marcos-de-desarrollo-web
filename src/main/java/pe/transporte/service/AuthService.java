@@ -127,7 +127,8 @@ public class AuthService {
         }
 
         usuarioRepository.save(u);
-        return mapearRespuesta("Perfil actualizado correctamente.", u, sesion.token());
+        SesionUsuario nuevaSesion = tokenStore.crearSesion(u);
+        return mapearRespuesta("Perfil actualizado correctamente.", u, nuevaSesion.token());
     }
 
     public void logout(String token) {

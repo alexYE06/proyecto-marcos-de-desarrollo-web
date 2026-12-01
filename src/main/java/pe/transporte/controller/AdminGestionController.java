@@ -259,4 +259,19 @@ public class AdminGestionController {
                                                     HttpServletRequest request) {
         return ResponseEntity.ok(adminGestionService.cambiarEstadoCupon(id, body, AuthInterceptor.sesionObligatoria(request)));
     }
+
+    // ==================== RECLAMOS Y CONSULTAS DE PASAJEROS ====================
+
+    @GetMapping("/reclamos")
+    public ResponseEntity<List<ReclamoPasajero>> listarReclamos() {
+        return ResponseEntity.ok(adminGestionService.listarReclamos());
+    }
+
+    @PatchMapping("/reclamos/{id}/responder")
+    public ResponseEntity<ReclamoPasajero> responderReclamo(@PathVariable Integer id,
+                                                            @RequestBody ResponderReclamoRequest body,
+                                                            HttpServletRequest request) {
+        return ResponseEntity.ok(adminGestionService.responderReclamo(
+                id, body != null ? body.respuesta() : null, AuthInterceptor.sesionObligatoria(request)));
+    }
 }

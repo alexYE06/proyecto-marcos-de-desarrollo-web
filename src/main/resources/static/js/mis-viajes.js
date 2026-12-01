@@ -1,10 +1,18 @@
 import { apiGet, apiPut, apiPost } from './core/api.js';
-import { exigirRoles, guardarSesion, limpiarSesion, abrirComprobante } from './core/session.js';
+import { exigirRoles, guardarSesion, limpiarSesion, abrirComprobante, urlPanelPorRol } from './core/session.js';
 import { escaparHtml, moneda, badgeEstadoVenta } from './core/formatters.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     const sesion = exigirRoles(['CLIENTE', 'VENDEDOR', 'EMBARQUE', 'ADMIN']);
     if (!sesion) return;
+
+    if (sesion.rol && sesion.rol !== 'CLIENTE') {
+        const btnPanel = document.getElementById('btnVolverPanelCargo');
+        if (btnPanel) {
+            btnPanel.href = urlPanelPorRol(sesion.rol);
+            btnPanel.classList.remove('d-none');
+        }
+    }
 
     await cargarPerfilActual();
     await cargarMisCompras();

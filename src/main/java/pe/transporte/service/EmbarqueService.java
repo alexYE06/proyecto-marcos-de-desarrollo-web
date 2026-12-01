@@ -203,8 +203,7 @@ public class EmbarqueService {
     private List<Boleto> obtenerBoletosPagadosDelViaje(Integer idViaje) {
         return boletoRepository.findByViaje_IdViajeOrderByNumeroAsientoAsc(idViaje).stream()
                 .filter(b -> b.getVenta() != null)
-                .filter(b -> EstadoVenta.PAGADO.name().equalsIgnoreCase(b.getVenta().getEstadoPago())
-                        || EstadoVenta.ANULACION_SOLICITADA.name().equalsIgnoreCase(b.getVenta().getEstadoPago()))
+                .filter(b -> EstadoVenta.PAGADO.name().equalsIgnoreCase(b.getVenta().getEstadoPago()))
                 .toList();
     }
 

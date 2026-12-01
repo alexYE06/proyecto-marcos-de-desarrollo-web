@@ -112,4 +112,9 @@ public final class AdminOperacionDtos {
             String estado
     ) {
     }
+
+    public record ResponderReclamoRequest(
+            String respuesta
+    ) {
+    }
 }

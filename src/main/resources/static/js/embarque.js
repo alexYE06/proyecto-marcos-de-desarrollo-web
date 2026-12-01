@@ -175,7 +175,10 @@ function renderizarTablaManifiesto() {
     });
 
     if (!pasajeros.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No se encontraron pasajeros en este manifiesto con el filtro aplicado.</td></tr>';
+        const msgVacio = estadoFiltro === 'PENDIENTE' && (manifiestoActual.totalPasajeros || 0) > 0
+            ? '<i class="bi bi-patch-check-fill text-success fs-5 me-1"></i> ¡Todos los pasajeros de esta salida ya abordaron! Cambia el filtro a <strong>Abordados</strong> o <strong>Todos</strong> para ver el historial.'
+            : 'No se encontraron pasajeros en este manifiesto con el filtro aplicado.';
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted py-4">${msgVacio}</td></tr>`;
         return;
     }
 
@@ -208,11 +211,21 @@ function renderizarTablaManifiesto() {
     }).join('');
 
     tbody.querySelectorAll('[data-checkin-codigo]').forEach(btn => {
-        btn.addEventListener('click', () => ejecutarValidacion({
-            idViaje: idViajeSeleccionado,
-            codigoEntrada: btn.dataset.checkinCodigo,
-            documentoPasajero: ''
-        }));
+        btn.addEventListener('click', async () => {
+            const fila = btn.closest('tr');
+            const htmlOriginal = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Validando...';
+            const ok = await ejecutarValidacion({
+                idViaje: idViajeSeleccionado,
+                codigoEntrada: btn.dataset.checkinCodigo,
+                documentoPasajero: ''
+            }, fila);
+            if (!ok) {
+                btn.disabled = false;
+                btn.innerHTML = htmlOriginal;
+            }
+        });
     });
 }
 
@@ -241,8 +254,9 @@ function exportarManifiestoCSV() {
     a.click();
 }
 
-async function ejecutarValidacion(payload) {
+async function ejecutarValidacion(payload, filaOrigen = null) {
     const box = document.getElementById('resultadoValidacionBox');
+    const alertaMan = document.getElementById('alertaManifiestoAbordaje');
     try {
         const res = await apiPost('/embarque/abordaje/validar', payload);
         const b = res.boleto;
@@ -260,11 +274,25 @@ async function ejecutarValidacion(payload) {
                 </div>`;
         }
 
+        if (alertaMan) {
+            alertaMan.className = 'alert alert-success py-2 px-3 small fw-semibold rounded-3 mb-3 d-flex align-items-center gap-2';
+            alertaMan.innerHTML = `<i class="bi bi-check-circle-fill fs-5"></i>
+                <span>¡Abordaje confirmado! <strong>${escaparHtml(b.pasajeroNombreCompleto)}</strong> (Asiento ${b.numeroAsiento} · <code>${escaparHtml(b.codigoBoleto)}</code>) ya está a bordo.</span>`;
+        }
+
         const inpQr = document.getElementById('inputCodigoQr');
         const inpDni = document.getElementById('inputDniAbordaje');
         if (inpQr) inpQr.value = '';
         if (inpDni) inpDni.value = '';
+
+        // Efecto "swipe" tipo Tinder al abordar desde el Manifiesto
+        if (filaOrigen) {
+            filaOrigen.classList.add('fila-abordada-swipe');
+            await new Promise(resolve => setTimeout(resolve, 380));
+        }
+
         await cargarViajesOperativos();
+        return true;
     } catch (err) {
         if (box) {
             box.className = 'p-3 rounded-4 border border-danger bg-danger bg-opacity-10 text-start mb-3';
@@ -276,9 +304,15 @@ async function ejecutarValidacion(payload) {
                         <div class="small text-dark fw-semibold">${escaparHtml(err.message)}</div>
                     </div>
                 </div>`;
-        } else {
+        }
+        if (alertaMan) {
+            alertaMan.className = 'alert alert-danger py-2 px-3 small fw-semibold rounded-3 mb-3 d-flex align-items-center gap-2';
+            alertaMan.innerHTML = `<i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                <span><strong>No se pudo abordar:</strong> ${escaparHtml(err.message)}</span>`;
+        } else if (!box) {
             alert(err.message);
         }
+        return false;
     }
 }
 

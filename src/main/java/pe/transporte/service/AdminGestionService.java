@@ -30,6 +30,7 @@ public class AdminGestionService {
     private final ViajeRepository viajeRepository;
     private final VentaRepository ventaRepository;
     private final CuponRepository cuponRepository;
+    private final ReclamoPasajeroRepository reclamoRepository;
     private final SessionTokenStore tokenStore;
     private final AuditoriaService auditoriaService;
 
@@ -41,6 +42,7 @@ public class AdminGestionService {
                                ViajeRepository viajeRepository,
                                VentaRepository ventaRepository,
                                CuponRepository cuponRepository,
+                               ReclamoPasajeroRepository reclamoRepository,
                                SessionTokenStore tokenStore,
                                AuditoriaService auditoriaService) {
         this.usuarioRepository = usuarioRepository;
@@ -51,6 +53,7 @@ public class AdminGestionService {
         this.viajeRepository = viajeRepository;
         this.ventaRepository = ventaRepository;
         this.cuponRepository = cuponRepository;
+        this.reclamoRepository = reclamoRepository;
         this.tokenStore = tokenStore;
         this.auditoriaService = auditoriaService;
     }
@@ -190,10 +193,24 @@ public class AdminGestionService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado."));
 
         boolean esMismoAdmin = adminActual.idUsuario().equals(u.getIdUsuario());
+        boolean editoDatosPersonales = false;
 
-        if (req.nombre() != null && !req.nombre().isBlank()) u.setNombre(req.nombre().trim());
-        if (req.apellido() != null && !req.apellido().isBlank()) u.setApellido(req.apellido().trim());
-        if (req.telefono() != null) u.setTelefono(req.telefono().trim());
+        if (req.nombre() != null && !req.nombre().isBlank() && !req.nombre().trim().equals(u.getNombre())) {
+            u.setNombre(req.nombre().trim());
+            editoDatosPersonales = true;
+        }
+        if (req.apellido() != null && !req.apellido().isBlank() && !req.apellido().trim().equals(u.getApellido())) {
+            u.setApellido(req.apellido().trim());
+            editoDatosPersonales = true;
+        }
+        if (req.telefono() != null && !Objects.equals(req.telefono().trim(), u.getTelefono())) {
+            u.setTelefono(req.telefono().trim());
+            editoDatosPersonales = true;
+        }
+        if (editoDatosPersonales) {
+            auditar(adminActual, "USUARIOS", "EDITAR", "Usuario", u.getIdUsuario(),
+                    "Actualizó datos personales de " + u.getCorreo() + " (" + u.getNombreCompleto() + ").", req.motivo());
+        }
 
         boolean revocarSesiones = false;
 
@@ -590,6 +607,27 @@ public class AdminGestionService {
         auditar(adminActual, "CUPONES", nuevo ? "REACTIVAR" : "BAJA_LOGICA", "Cupon", guardado.getCodigo(),
                 (nuevo ? "Reactivó cupón " : "Desactivó cupón ") + guardado.getCodigo() + ".",
                 req != null ? req.motivo() : null);
+        return guardado;
+    }
+
+    // ==================== 7. ATENCIÓN DE RECLAMOS Y CONSULTAS (THYMELEAF) ====================
+
+    public List<ReclamoPasajero> listarReclamos() {
+        return reclamoRepository != null ? reclamoRepository.findAllByOrderByFechaRegistroDesc() : List.of();
+    }
+
+    @Transactional
+    public ReclamoPasajero responderReclamo(Integer idReclamo, String respuesta, SesionUsuario adminActual) {
+        String respLimpia = requerido(respuesta, "Ingresa la respuesta oficial para el pasajero.");
+        ReclamoPasajero r = reclamoRepository.findById(idReclamo)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Solicitud no encontrada."));
+        r.setRespuestaAdmin(respLimpia);
+        r.setEstado("ATENDIDO");
+        r.setAtendidoPor(adminActual.nombreCompleto());
+        r.setFechaAtencion(LocalDateTime.now());
+        ReclamoPasajero guardado = reclamoRepository.saveAndFlush(r);
+        auditar(adminActual, "ATENCION", "ATENDER_RECLAMO", "ReclamoPasajero", guardado.getNumeroTicket(),
+                "Atendió ticket " + guardado.getNumeroTicket() + " de " + guardado.getNombreCompleto() + ".", respLimpia);
         return guardado;
     }
 

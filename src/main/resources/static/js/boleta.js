@@ -3,6 +3,13 @@ import { escaparHtml, moneda } from './core/formatters.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnImprimirPdf')?.addEventListener('click', () => window.print());
+    document.getElementById('btnCerrarBoleta')?.addEventListener('click', () => {
+        if (window.opener) {
+            window.close();
+        } else {
+            window.location.href = '/mis-viajes.html';
+        }
+    });
 
     const params = new URLSearchParams(window.location.search);
     const idVenta = params.get('idVenta');

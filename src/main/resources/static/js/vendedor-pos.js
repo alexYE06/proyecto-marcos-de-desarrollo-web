@@ -25,12 +25,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.querySelectorAll('#menuPosSidebar [data-vista-pos]').forEach(btn => {
         btn.addEventListener('click', () => {
-            document.querySelectorAll('#menuPosSidebar [data-vista-pos]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            const target = btn.dataset.vistaPos === 'historial'
-                ? document.getElementById('seccionHistorialPos')
-                : document.getElementById('seccionNuevaVentaPos');
-            target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const vista = btn.dataset.vistaPos;
+            document.querySelectorAll('#menuPosSidebar [data-vista-pos]').forEach(b =>
+                b.classList.toggle('active', b.dataset.vistaPos === vista));
+            document.querySelectorAll('main [data-seccion-pos]').forEach(sec =>
+                sec.classList.toggle('d-none', sec.dataset.seccionPos !== vista));
         });
     });
 
@@ -327,6 +326,8 @@ async function cargarHistorialPos() {
     const tbody = document.getElementById('tablaMisVentasPos');
     try {
         misVentasCache = await apiGet('/vendedor/mis-ventas');
+        const badgePos = document.getElementById('badgeTotalVentasPos');
+        if (badgePos) badgePos.textContent = misVentasCache.length;
         if (!misVentasCache.length) {
             tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Aún no has emitido ventas en tu caja.</td></tr>';
             return;

@@ -57,8 +57,8 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // Rutas SSR Thymeleaf y archivos estáticos públicos
-                        .requestMatchers("/", "/inicio", "/cartelera", "/*.html", "/css/**", "/js/**", "/img/**", "/favicon.ico", "/error").permitAll()
+                        // Rutas SSR Thymeleaf (incluyendo POST de formularios Thymeleaf) y archivos estáticos públicos
+                        .requestMatchers("/", "/inicio", "/cartelera", "/reclamos", "/reclamos/**", "/*.html", "/css/**", "/js/**", "/img/**", "/favicon.ico", "/error").permitAll()
                         // Autenticación pública y catálogo abierto
                         .requestMatchers("/api/auth/login", "/api/auth/registro", "/api/auth/logout", "/api/catalogo/**").permitAll()
                         // Segregación estricta de APIs por Rol (RBAC con Spring Security + JWT)
